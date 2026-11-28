@@ -23,3 +23,6 @@ def root():
     return {"name": settings.app_name, "docs": "/docs", "health": "/health"}
 from app.extended import router as extended_router
 app.include_router(extended_router, prefix=settings.api_v1_prefix)
+
+from app.chatbot_triage import router as triage_router
+app.include_router(triage_router, prefix=settings.api_v1_prefix)
