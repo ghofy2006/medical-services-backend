@@ -44,8 +44,8 @@ class DoctorCreate(BaseModel):
     @field_validator("sector")
     @classmethod
     def valid_sector(cls, value):
-        if value is not None and value not in {"sector_1", "sector_2", "conventionne", "non_conventionne"}:
-            raise ValueError("sector must be sector_1, sector_2, conventionne or non_conventionne")
+        if value is not None and value not in {"sector_1", "sector_2", "non_conventionne"}:
+            raise ValueError("sector must be sector_1, sector_2 or non_conventionne")
         return value
 
 class DoctorUpdate(BaseModel):
@@ -62,8 +62,8 @@ class DoctorUpdate(BaseModel):
     @field_validator("sector")
     @classmethod
     def valid_sector(cls, value):
-        if value is not None and value not in {"sector_1", "sector_2", "conventionne", "non_conventionne"}:
-            raise ValueError("sector must be sector_1, sector_2, conventionne or non_conventionne")
+        if value is not None and value not in {"sector_1", "sector_2", "non_conventionne"}:
+            raise ValueError("sector must be sector_1, sector_2 or non_conventionne")
         return value
 
 class DoctorOut(BaseModel):
