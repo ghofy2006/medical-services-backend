@@ -5,11 +5,14 @@ import base64
 import json
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from app.core.config import settings
 from app.db import SessionLocal
 from app.models import NotificationQueue
+
+MAX_ATTEMPTS = 5
+RETRY_BASE_SECONDS = 300
 
 
 def send_email(item: NotificationQueue):
@@ -38,8 +41,8 @@ def send_sms(item: NotificationQueue):
             raise RuntimeError(f"Twilio returned HTTP {response.status}")
 
 
-def dispatch_due(limit: int = 50):
-    db = SessionLocal()
+def dispatch_due(limit: int = 50, session_factory=SessionLocal):
+    db = session_factory()
     sent = failed = 0
     try:
         due = db.query(NotificationQueue).filter(NotificationQueue.status == "pending",
@@ -52,8 +55,13 @@ def dispatch_due(limit: int = 50):
                 item.last_error = None
                 sent += 1
             except Exception as exc:
-                item.status = "failed"
+                item.attempts = (item.attempts or 0) + 1
                 item.last_error = str(exc)[:2000]
+                if item.attempts >= MAX_ATTEMPTS:
+                    item.status = "failed"
+                else:
+                    delay = RETRY_BASE_SECONDS * (2 ** (item.attempts - 1))
+                    item.scheduled_at = datetime.now(timezone.utc) + timedelta(seconds=delay)
                 failed += 1
         db.commit()
     finally:
