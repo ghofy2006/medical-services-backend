@@ -1,0 +1,29 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.py[cod]
+.coverage
+htmlcov/
+.idea/
+.vscode/
+
+# Local databases and database backups
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.backup
+backups/
+backup/
+postgres_data/
+
+# Logs and temporary files
+*.log
+logs/
+.DS_Store
+Thumbs.db
