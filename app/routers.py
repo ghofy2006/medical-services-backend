@@ -12,6 +12,8 @@ from app.models import User, Role, Doctor, Specialty, Pharmacy, PharmacyDuty, Re
 from app.schemas import *
 from app.security import hash_password, verify_password, create_access_token, get_current_user, require_roles, verify_totp, decrypt_totp_secret
 
+from app.rate_limit import login_rate_limit
+
 router = APIRouter(dependencies=[Depends(log_api_access)])
 
 
@@ -39,7 +41,7 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)):
     db.commit(); db.refresh(user)
     return user
 
-@router.post("/auth/login", response_model=TokenOut)
+@router.post("/auth/login", response_model=TokenOut, dependencies=[Depends(login_rate_limit)])
 def login(payload: LoginIn, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == payload.email.lower()).first()
     if not user or not verify_password(payload.password, user.password_hash) or not user.is_active:
