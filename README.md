@@ -71,3 +71,8 @@ The applied migration history is retained. Existing chatbot-related database tab
 - Keep `JWT_SECRET` and `MFA_ENCRYPTION_KEY` stable and backed up securely.
 - Production TLS, hosting compliance, database encryption at rest, load testing and availability certification require deployment-level work.
 - Do not claim the external chatbot is integrated until its API contract and end-to-end connection have been tested.
+
+## Local testing helpers
+
+- `scripts/smoke_test.ps1`: registers a patient, logs in, and checks core endpoints. Run with the API on port 8000: `.\scripts\smoke_test.ps1`
+- `scripts/totp_dev.py`: prints the current authenticator code for a TOTP secret, for testing MFA locally: `.\.venv\Scripts\python.exe scripts\totp_dev.py <SECRET>`
