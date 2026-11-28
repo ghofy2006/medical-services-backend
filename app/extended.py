@@ -150,7 +150,11 @@ def record_consent(payload: PrivacyConsentIn, db: Session = Depends(get_db), use
 
 @router.get("/privacy/export")
 def export_personal_data(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.models import Appointment, Review, NotificationQueue
     consents = db.query(PrivacyConsent).filter(PrivacyConsent.user_id == user.id).all()
+    appointments = db.query(Appointment).filter(Appointment.patient_id == user.id).all()
+    reviews = db.query(Review).filter(Review.patient_id == user.id).all()
+    notifications = db.query(NotificationQueue).filter(NotificationQueue.recipient == user.email).all()
     return {
         "user": {
             "id": user.id,
@@ -169,6 +173,18 @@ def export_personal_data(db: Session = Depends(get_db), user: User = Depends(get
             }
             for c in consents
         ],
+        "appointments": [
+            {"id": a.id, "doctor_id": a.doctor_id, "starts_at": a.starts_at, "ends_at": a.ends_at, "status": a.status.value, "reason": a.reason}
+            for a in appointments
+        ],
+        "reviews": [
+            {"doctor_id": r.doctor_id, "rating": r.rating, "comment": r.comment, "status": r.status.value, "created_at": r.created_at}
+            for r in reviews
+        ],
+        "notifications": [
+            {"channel": n.channel, "recipient": n.recipient, "subject": n.subject, "body": n.body, "scheduled_at": n.scheduled_at, "status": n.status}
+            for n in notifications
+        ],
     }
 
 
@@ -182,6 +198,9 @@ def erase_account(payload: AccountEraseIn, db: Session = Depends(get_db), user: 
     if user.totp_enabled and (not payload.otp or not user.totp_secret_encrypted or not verify_totp(decrypt_totp_secret(user.totp_secret_encrypted), payload.otp)):
         raise HTTPException(403, "A valid authenticator code is required for account erasure")
     audit(db, user, "privacy.account_erasure", "user", method="DELETE")
+    from sqlalchemy import or_
+    from app.models import NotificationQueue
+    db.query(NotificationQueue).filter(or_(NotificationQueue.user_id == user.id, NotificationQueue.recipient == user.email)).delete(synchronize_session=False)
     db.flush()
     db.delete(user)
     db.commit()
