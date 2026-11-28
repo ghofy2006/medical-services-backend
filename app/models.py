@@ -49,7 +49,7 @@ class Specialty(Base):
 
 class Doctor(Base):
     __tablename__ = "doctors"
-    __table_args__ = (CheckConstraint("sector IS NULL OR sector IN ('sector_1', 'sector_2', 'conventionne', 'non_conventionne')", name="ck_doctors_sector"),)
+    __table_args__ = (CheckConstraint("sector IS NULL OR sector IN ('sector_1', 'sector_2', 'non_conventionne')", name="ck_doctors_sector"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
     specialty_id: Mapped[str | None] = mapped_column(ForeignKey("specialties.id"), nullable=True)

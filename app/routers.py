@@ -114,7 +114,10 @@ def search_doctors(q: str | None = None, city: str | None = None, specialty_id: 
     if sector:
         if sector not in {"sector_1", "sector_2", "conventionne", "non_conventionne"}:
             raise HTTPException(422, "Invalid sector filter")
-        query = query.filter(Doctor.sector == sector)
+        if sector == "conventionne":
+            query = query.filter(Doctor.sector.in_(["sector_1", "sector_2"]))
+        else:
+            query = query.filter(Doctor.sector == sector)
     if teleconsultation is not None: query = query.filter(Doctor.teleconsultation_available.is_(teleconsultation))
     if open_now is not None:
         local_now = datetime.now(ZoneInfo("Africa/Tunis"))
