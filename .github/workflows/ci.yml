@@ -1,0 +1,59 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: medical
+          POSTGRES_PASSWORD: medical
+          POSTGRES_DB: medical_services
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql+psycopg://medical:medical@localhost:5432/medical_services
+      TEST_DATABASE_URL: postgresql+psycopg://medical:medical@localhost:5432/medical_services_test
+      JWT_SECRET: ci-only-secret-value-at-least-32-characters-long
+      MFA_ENCRYPTION_KEY: ci-only-mfa-key-value-at-least-32-characters
+      ENVIRONMENT: development
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Byte-compile
+        run: python -m compileall -q app tests migrations
+
+      - name: Create isolated test database
+        env:
+          PGPASSWORD: medical
+        run: |
+          psql -h localhost -U medical -d postgres -c "CREATE DATABASE medical_services_test"
+          psql -h localhost -U medical -d medical_services_test -c "CREATE EXTENSION IF NOT EXISTS postgis; CREATE EXTENSION IF NOT EXISTS btree_gist;"
+
+      - name: Apply migrations
+        run: python -m alembic upgrade head
+
+      - name: Run tests
+        run: python -m pytest -q
