@@ -9,6 +9,7 @@ from sqlalchemy import and_
 from app.db import get_db
 from app.core.config import settings
 from app.audit import log_api_access
+from app.errors import ERROR_RESPONSES
 from app.models import (User, Role, Doctor, Pharmacy, ProfessionalSchedule,
                          PrivacyConsent, AuditLog, NotificationQueue)
 from app.schemas import (WeeklyScheduleReplace, PrivacyConsentIn,
@@ -16,7 +17,7 @@ from app.schemas import (WeeklyScheduleReplace, PrivacyConsentIn,
 from app.security import (get_current_user, require_roles, new_totp_secret, encrypt_totp_secret,
                           decrypt_totp_secret, verify_totp)
 
-router = APIRouter(dependencies=[Depends(log_api_access)])
+router = APIRouter(dependencies=[Depends(log_api_access)], responses=ERROR_RESPONSES)
 
 
 def audit(db: Session, user: User | None, action: str, resource: str, method: str = "POST", status_code: int = 200):
@@ -112,7 +113,7 @@ def mfa_setup(payload: MfaVerifyIn | None = None, db: Session = Depends(get_db),
         raise HTTPException(403, "Two-factor authentication setup is for professionals")
     if user.totp_enabled:
         if not payload or not user.totp_secret_encrypted or not verify_totp(decrypt_totp_secret(user.totp_secret_encrypted), payload.otp):
-            raise HTTPException(403, "Current authenticator code is required to rotate MFA")
+            raise HTTPException(401, "Current authenticator code is required to rotate MFA", headers={"WWW-Authenticate": "Bearer"})
     secret = new_totp_secret()
     user.totp_secret_encrypted = encrypt_totp_secret(secret)
     user.totp_enabled = False
@@ -178,9 +179,9 @@ def erase_account(payload: AccountEraseIn, db: Session = Depends(get_db), user: 
     if not payload.confirm:
         raise HTTPException(400, "Set confirm=true to confirm permanent account erasure")
     if not verify_password(payload.password, user.password_hash):
-        raise HTTPException(403, "Password confirmation failed")
+        raise HTTPException(401, "Password confirmation failed", headers={"WWW-Authenticate": "Bearer"})
     if user.totp_enabled and (not payload.otp or not user.totp_secret_encrypted or not verify_totp(decrypt_totp_secret(user.totp_secret_encrypted), payload.otp)):
-        raise HTTPException(403, "A valid authenticator code is required for account erasure")
+        raise HTTPException(401, "A valid authenticator code is required for account erasure", headers={"WWW-Authenticate": "Bearer"})
     audit(db, user, "privacy.account_erasure", "user", method="DELETE")
     db.flush()
     db.delete(user)

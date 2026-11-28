@@ -4,6 +4,7 @@ from sqlalchemy import and_, or_
 from zoneinfo import ZoneInfo
 from app.core.config import settings
 from app.audit import log_api_access
+from app.errors import ERROR_RESPONSES, LOGIN_RATE_LIMIT_RESPONSE
 from app.models import ProfessionalSchedule
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
@@ -14,7 +15,7 @@ from app.security import hash_password, verify_password, create_access_token, ge
 
 from app.rate_limit import login_rate_limit
 
-router = APIRouter(dependencies=[Depends(log_api_access)])
+router = APIRouter(dependencies=[Depends(log_api_access)], responses=ERROR_RESPONSES)
 
 
 def _effective_pharmacy_on_duty(db: Session):
@@ -41,7 +42,7 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)):
     db.commit(); db.refresh(user)
     return user
 
-@router.post("/auth/login", response_model=TokenOut, dependencies=[Depends(login_rate_limit)])
+@router.post("/auth/login", response_model=TokenOut, dependencies=[Depends(login_rate_limit)], responses=LOGIN_RATE_LIMIT_RESPONSE)
 def login(payload: LoginIn, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == payload.email.lower()).first()
     if not user or not verify_password(payload.password, user.password_hash) or not user.is_active:
