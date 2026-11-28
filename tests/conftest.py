@@ -3,37 +3,38 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
-from sqlalchemy.ext.compiler import compiles
-from geoalchemy2 import Geography
 
-@compiles(Geography, 'sqlite')
-def _compile_geography_sqlite(element, compiler, **kw):
-    return 'BLOB'
 from app.db import Base, get_db
 from app.main import app
 
-# Tests should run against a dedicated PostGIS database (TEST_DATABASE_URL).
-# SQLite is retained only as an explicit override for tests that do not create spatial tables.
-TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "sqlite://")
-connect_args = (
-    {"check_same_thread": False}
-    if TEST_DATABASE_URL.startswith("sqlite")
-    else {"prepare_threshold": None}
-)
-engine = create_engine(
-    TEST_DATABASE_URL,
-    connect_args=connect_args,
-    poolclass=StaticPool if TEST_DATABASE_URL == "sqlite://" else None,
-)
+# Tests must run against a dedicated PostGIS database supplied via TEST_DATABASE_URL.
+# There is deliberately no fallback: SQLite cannot compile the PostgreSQL
+# ExcludeConstraint in app/models.py, so the old `sqlite://` default turned a
+# configuration mistake into 13 confusing fixture errors instead of one clear
+# message. bootstrap.ps1 creates medical_services_test and exports this variable.
+TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL")
+if not TEST_DATABASE_URL:
+    raise RuntimeError(
+        "TEST_DATABASE_URL is not set.\n"
+        "Tests need an isolated PostGIS database (never the application database).\n"
+        "Run .\\bootstrap.ps1, or set it explicitly, for example:\n"
+        "  $env:TEST_DATABASE_URL = "
+        "'postgresql+psycopg://medical:<password>@localhost:5432/medical_services_test'"
+    )
+if TEST_DATABASE_URL.startswith("sqlite"):
+    raise RuntimeError(
+        "TEST_DATABASE_URL points at SQLite, which cannot compile the PostgreSQL "
+        "ExcludeConstraint in app/models.py. Point it at a PostGIS database instead."
+    )
+
+engine = create_engine(TEST_DATABASE_URL, connect_args={"prepare_threshold": None})
 TestingSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 @pytest.fixture()
 def client():
-    if not TEST_DATABASE_URL.startswith("sqlite"):
-        with engine.begin() as connection:
-            connection.execute(text("CREATE EXTENSION IF NOT EXISTS postgis"))
-            connection.execute(text("CREATE EXTENSION IF NOT EXISTS btree_gist"))
+    with engine.begin() as connection:
+        connection.execute(text("CREATE EXTENSION IF NOT EXISTS postgis"))
+        connection.execute(text("CREATE EXTENSION IF NOT EXISTS btree_gist"))
     Base.metadata.create_all(bind=engine)
     def override_db():
         db = TestingSession()
@@ -48,10 +49,9 @@ def client():
 
 @pytest.fixture()
 def db_session():
-    if not TEST_DATABASE_URL.startswith("sqlite"):
-        with engine.begin() as connection:
-            connection.execute(text("CREATE EXTENSION IF NOT EXISTS postgis"))
-            connection.execute(text("CREATE EXTENSION IF NOT EXISTS btree_gist"))
+    with engine.begin() as connection:
+        connection.execute(text("CREATE EXTENSION IF NOT EXISTS postgis"))
+        connection.execute(text("CREATE EXTENSION IF NOT EXISTS btree_gist"))
     Base.metadata.create_all(bind=engine)
     db = TestingSession()
     try:
